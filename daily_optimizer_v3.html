@@ -3458,7 +3458,10 @@ function computeOverloadInfo(saved){
     const workTasks=tasks.filter(t=>!REST_BRICKS.includes(t));
     if(!workTasks.length)return;
     const pressure=calcPipePressure(pipe,workTasks,saved.skipTasks||[]);
-    const isOverload=pipe.type==='rest'?workTasks.length>0:pressure.level>=2;
+    // 11-17：休息類時段（段間緩衝／傍晚蓄能／彈性時間）原本只要放任務就算過載，
+    // 60 天 223 段過載中 162 段來自這條、其任務 98% 實際完成，使用者決定改成一樣按密度判斷
+    // （與水管上 🔥 圖示 updatePipeWarnIcon 同一標準；rest/low 塞 >2 件仍由 calcPipePressure 拉到 level 2）
+    const isOverload=pressure.level>=2;
     if(isOverload){
       const statuses=workTasks.map(t=>{
         const ri=saved.items?.find(i=>i.name===t);
