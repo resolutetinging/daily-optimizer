@@ -5065,13 +5065,27 @@ function initToc(){
   const secs=links.map(a=>document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);
   if(!secs.length) return;
   const isVis=el=>el.getClientRects().length>0;
-  let ticking=false;
+  let ticking=false, pin=null, pinTimer=null, pinMax=null;
+  const atBottom=()=>window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-2;
+  // 捲動結束後被點的區塊標題仍在視窗上半部（含頁底碰不到判定線的情況）就維持點選項，使用者再滾輪／觸控／按鍵才交回 scroll 判定
+  const keepPin=()=>{ const el=pin&&document.getElementById(pin); if(!el) return false; const t=el.getBoundingClientRect().top; return t>=-4&&t<=window.innerHeight*0.5; };
+  const unpin=()=>{ pin=null; clearTimeout(pinTimer); clearTimeout(pinMax); sched(); };
+  // 點連結：立即標亮該項；平滑捲動結束（停 150ms，最長 1 秒）前不被 scroll 判定覆蓋。結束後交回 scroll 判定或維持點選項見 keepPin
+  const pinTo=id=>{ pin=id; setActive(id); clearTimeout(pinMax);
+    const endPin=()=>{ clearTimeout(pinMax); pinTimer=null; if(!keepPin()) unpin(); };
+    pinMax=setTimeout(endPin,1000); clearTimeout(pinTimer); pinTimer=setTimeout(endPin,150); };
+  const onUserScroll=()=>{ if(pin&&!pinTimer) unpin(); };
+  ['wheel','touchstart','keydown'].forEach(ev=>window.addEventListener(ev,onUserScroll,{passive:true}));
+  all.forEach(a=>a.addEventListener('click',()=>pinTo(a.getAttribute('href').slice(1))));
+  window.addEventListener('scroll',()=>{ if(pin&&!pinTimer&&!keepPin()) unpin(); if(pinTimer){ clearTimeout(pinTimer); pinTimer=setTimeout(()=>{ clearTimeout(pinMax); pinTimer=null; if(!keepPin()) unpin(); },150); } },{passive:true});
   const update=()=>{ ticking=false;
+    if(pin){ setActive(pin); return; }
     const vis=secs.filter(isVis);
     all.forEach(a=>{const el=document.getElementById(a.getAttribute('href').slice(1)); a.classList.toggle('toc-off',!el||!isVis(el));});
     if(!vis.length) return;
     const line=window.innerHeight*0.3; let cur=vis[0];
     if(window.scrollY>4){ for(const el of vis){ if(el.getBoundingClientRect().top<=line) cur=el; else break; } }
+    if(atBottom()) cur=vis[vis.length-1];
     setActive(cur.id); };
   const sched=()=>{ if(!ticking){ ticking=true; requestAnimationFrame(update); } };
   window.addEventListener('scroll',sched,{passive:true});
