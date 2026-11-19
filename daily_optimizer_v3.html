@@ -509,9 +509,45 @@ input:checked+.js-slider:before{transform:translateX(13px);}
 .energy-btn.e-high{background:rgba(200,80,60,.12);color:#8a3828;border-color:rgba(200,80,60,.3);}
 .energy-btn.e-mid{background:rgba(190,140,50,.12);color:#7a5e20;border-color:rgba(190,140,50,.3);}
 .energy-btn.e-low{background:rgba(90,158,120,.14);color:#2e6a48;border-color:rgba(90,158,120,.3);}
+
+/* 目錄：寬螢幕固定左側（.app 本身置中 460px，不需讓位）；窄螢幕右下懸浮按鈕＋面板（z-index 低於 .overlay 100／歷史面板 200） */
+.stitle[id^="sec-"],#sec-power,#sec-settings{scroll-margin-top:12px;}
+.toc{display:flex;flex-direction:column;gap:6px;}
+.toc a,#toc-panel a{font-size:12px;color:#7a7570;background:#f4f1ec;border:1px solid #cec8bf;border-radius:8px;padding:6px 12px;text-decoration:none;line-height:1.5;}
+.toc a:hover{background:#ece8e0;}
+.toc a.active,#toc-panel a.active{background:#7a8e9e;color:#fff;border-color:#7a8e9e;}
+.toc a.toc-off,#toc-panel a.toc-off{display:none;}
+#toc-fab,#toc-panel{display:none;}
+@media(min-width:1100px){
+  .toc{position:fixed;left:24px;top:20px;bottom:20px;width:190px;overflow-y:auto;align-content:flex-start;z-index:20;}
+  .toc a{flex:none;}
+}
+@media(max-width:1099px){
+  .toc{display:none;}
+  #toc-fab{display:block;position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:50;background:#7a8e9e;color:#fff;border:none;border-radius:20px;padding:9px 16px;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;font-family:inherit;}
+  #toc-panel{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(max(16px,env(safe-area-inset-bottom)) + 46px);z-index:50;width:min(260px,calc(100vw - 32px));max-height:min(60vh,calc(100vh - 100px));overflow-y:auto;flex-direction:column;gap:6px;background:#f4f1ec;border:1px solid #cec8bf;border-radius:10px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.2);}
+  #toc-panel.open{display:flex;}
+}
 </style>
 </head>
 <body>
+<nav class="toc" id="toc" aria-label="目錄">
+  <a href="#sec-power">昨晚戰力</a>
+  <a href="#sec-loc">今日地點</a>
+  <a href="#sec-mode">今日模式</a>
+  <a href="#sec-feel">今日體感</a>
+  <a href="#sec-cal">📅 行程輸入</a>
+  <a href="#sec-notes">補充說明</a>
+  <a href="#sec-tasks">今日任務庫</a>
+  <a href="#sec-energy">⚡ 任務能耗設定</a>
+  <a href="#sec-out">今日行程</a>
+  <a href="#sec-split">任務分配</a>
+  <a href="#sec-review">🌙 今日覆盤</a>
+  <a href="#sec-weekly">📊 本週回顧</a>
+  <a href="#sec-settings">🔑 設定與同步</a>
+</nav>
+<button type="button" id="toc-fab" aria-expanded="false" aria-controls="toc-panel">☰ 目錄</button>
+<div id="toc-panel" role="navigation" aria-label="目錄"></div>
 <div class="app">
 
   <div class="header">
@@ -564,7 +600,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" id="sec-power">
     <div class="clabel">昨晚戰力</div>
     <div class="prow">
       <div class="pring">
@@ -605,7 +641,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
 
   <!-- 一般規劃區（休假模式時隱藏）-->
   <div id="planSec">
-  <div class="stitle">今日地點</div>
+  <div class="stitle" id="sec-loc">今日地點</div>
   <div class="feel-row" id="loc-row">
     <button class="obtn" data-loc="分館" onclick="pick(this,'loc')">文化局分館<span class="sub">08:30–19:00</span></button>
     <button class="obtn" data-loc="總館" onclick="pick(this,'loc')">圖書館總館<span class="sub">09:15–18:00</span></button>
@@ -617,7 +653,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     <button class="feel-confirm-btn" onclick="confirmCustomLoc()">確認</button>
   </div>
 
-  <div class="stitle">今日模式</div>
+  <div class="stitle" id="sec-mode">今日模式</div>
   <div class="feel-row">
     <button class="obtn" data-mode="戰鬥日" onclick="pick(this,'mode')">⚡ 戰鬥日<span class="sub">全力衝刺</span></button>
     <button class="obtn" data-mode="綜合型態" onclick="pick(this,'mode')">🔀 綜合型態<span class="sub">外務＋任務</span></button>
@@ -625,7 +661,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     <button class="obtn" data-mode="工作日" onclick="pick(this,'mode')">🏠 工作日</button>
   </div>
 
-  <div class="stitle">今日體感</div>
+  <div class="stitle" id="sec-feel">今日體感</div>
   <div class="feel-row" id="feel-row">
     <button class="obtn" data-feel="疲憊" onclick="pick(this,'feel')">😴 疲憊<span class="sub">身體偏重</span></button>
     <button class="obtn" data-feel="正常" onclick="pick(this,'feel')">🙂 正常<span class="sub">還好</span></button>
@@ -637,7 +673,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     <button class="feel-confirm-btn" onclick="confirmCustomFeel()">確認</button>
   </div>
 
-  <div class="stitle">📅 今日行程（從 Google Calendar 複製）</div>
+  <div class="stitle" id="sec-cal">📅 今日行程（從 Google Calendar 複製）</div>
   <div class="wrap">
     <!-- 10-21：一列一個行程；🔥=高耗能、☕=一般。#calInput 隱藏，存檔／生成沿用其文字（高耗能列行尾加 🔥） -->
     <div id="calRows"></div>
@@ -645,12 +681,12 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     <textarea class="area" id="calInput" rows="4" style="display:none"></textarea>
   </div>
 
-  <div class="stitle">補充說明（選填）</div>
+  <div class="stitle" id="sec-notes">補充說明（選填）</div>
   <div class="wrap">
     <textarea class="area" id="notes" rows="2" placeholder="例：今天特別想衝 BQ、身體不舒服、下午要早點走…"></textarea>
   </div>
 
-  <div class="stitle" style="display:flex;align-items:center;padding-right:16px;">今日任務庫
+  <div class="stitle" id="sec-tasks" style="display:flex;align-items:center;padding-right:16px;">今日任務庫
     <button onclick="toggleCareerApply()" style="margin-left:auto;font-size:10.5px;color:#9a9088;background:none;border:none;cursor:pointer;letter-spacing:.02em;">套用建議對應（Career）</button>
     <button onclick="toggleCatMgr()" style="margin-left:10px;font-size:10.5px;color:#9a9088;background:none;border:none;cursor:pointer;letter-spacing:.02em;">⚙ 管理分類</button>
   </div>
@@ -673,7 +709,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
   </div>
 
 
-  <div class="stitle" style="display:flex;align-items:center;padding-right:16px;">⚡ 任務能耗設定
+  <div class="stitle" id="sec-energy" style="display:flex;align-items:center;padding-right:16px;">⚡ 任務能耗設定
     <button onclick="toggleEnergyCfg()" id="energyCfgBtn" style="margin-left:auto;font-size:10.5px;color:#9a9088;background:none;border:none;cursor:pointer;letter-spacing:.02em;">展開</button>
   </div>
   <div class="card" id="energyCfgCard" style="display:none;padding:8px 16px 4px;">
@@ -687,11 +723,11 @@ input:checked+.js-slider:before{transform:translateX(13px);}
 
   <div id="outSec" class="hidden">
     <div id="editingBanner" class="editing-banner" style="display:none"><span id="editingBannerText"></span><button onclick="reloadCombat()" style="font-size:11px;background:#e8ddd0;border:none;border-radius:6px;padding:3px 8px;color:#6b5a42;cursor:pointer;flex-shrink:0">← 返回今日</button></div>
-    <div class="stitle">今日行程</div>
+    <div class="stitle" id="sec-out">今日行程</div>
     <div class="card fi"><div id="sout"></div></div>
 
     <div id="taskSplitSec" class="hidden">
-      <div class="stitle">任務分配</div>
+      <div class="stitle" id="sec-split">任務分配</div>
       <div class="task-split fi">
         <div class="split-label"><span class="sl-in">✓</span> 排入行程</div>
         <div id="tasksIn"></div>
@@ -702,7 +738,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
       </div>
     </div>
 
-    <div class="stitle">🌙 今日覆盤</div>
+    <div class="stitle" id="sec-review">🌙 今日覆盤</div>
     <div class="review-card fi">
       <div class="review-header">
         <div class="review-title">逐項回顧</div>
@@ -726,7 +762,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     </div>
 
     <div id="weeklyRecapSec" class="hidden">
-      <div class="stitle">📊 本週回顧（Weekly Recap）</div>
+      <div class="stitle" id="sec-weekly">📊 本週回顧（Weekly Recap）</div>
       <div class="review-card fi">
         <div class="review-header">
           <div class="review-title">本週任務總覽</div>
@@ -739,6 +775,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
   </div>
 
   <!-- 設定區（Groq Key + Gist 同步） -->
+  <div id="sec-settings">
   <div id="keyBanner" class="key-card">
     <div class="key-title">🔑 Groq API Key（一次設定）</div>
     <div class="key-row">
@@ -792,6 +829,8 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     <div id="gist-sync-status" class="key-hint" style="margin-top:6px;"></div>
     </div>
   </div>
+
+  </div><!-- /sec-settings -->
 
 </div><!-- /app -->
 
@@ -5009,6 +5048,39 @@ function toggleHistRest(key,e){
   localStorage.setItem(key,JSON.stringify(data));
   renderHist();
 }
+
+// 目錄：寬螢幕固定左側＋scrollspy；窄螢幕右下懸浮按鈕開關面板（連結由 #toc 複製）。區塊隱藏（休假模式／未生成／非週五等）時對應連結同步隱藏
+function initToc(){
+  const toc=document.getElementById('toc'), fab=document.getElementById('toc-fab'), panel=document.getElementById('toc-panel');
+  if(!toc||!fab||!panel) return;
+  const links=[...toc.querySelectorAll('a[href^="#sec-"]')];
+  links.forEach(a=>panel.appendChild(a.cloneNode(true)));
+  const all=[...toc.querySelectorAll('a'),...panel.querySelectorAll('a')];
+  const setActive=id=>all.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));
+  const setOpen=o=>{panel.classList.toggle('open',o);fab.setAttribute('aria-expanded',o?'true':'false');};
+  fab.addEventListener('click',e=>{e.stopPropagation();setOpen(!panel.classList.contains('open'));});
+  panel.addEventListener('click',e=>{if(e.target.closest('a')) setOpen(false);});
+  document.addEventListener('click',e=>{if(!panel.contains(e.target)&&e.target!==fab) setOpen(false);});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape') setOpen(false);});
+  const secs=links.map(a=>document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);
+  if(!secs.length) return;
+  const isVis=el=>el.getClientRects().length>0;
+  let ticking=false;
+  const update=()=>{ ticking=false;
+    const vis=secs.filter(isVis);
+    all.forEach(a=>{const el=document.getElementById(a.getAttribute('href').slice(1)); a.classList.toggle('toc-off',!el||!isVis(el));});
+    if(!vis.length) return;
+    const line=window.innerHeight*0.3; let cur=vis[0];
+    if(window.scrollY>4){ for(const el of vis){ if(el.getBoundingClientRect().top<=line) cur=el; else break; } }
+    setActive(cur.id); };
+  const sched=()=>{ if(!ticking){ ticking=true; requestAnimationFrame(update); } };
+  window.addEventListener('scroll',sched,{passive:true});
+  window.addEventListener('resize',sched);
+  if('ResizeObserver' in window) new ResizeObserver(sched).observe(document.body);
+  if('MutationObserver' in window){const app=document.querySelector('.app'); if(app) new MutationObserver(sched).observe(app,{subtree:true,attributes:true,attributeFilter:['class','style']});}
+  update();
+}
+try{initToc();}catch(e){console.warn('toc init failed',e);}
 </script>
 <script src="https://resolutetinging.github.io/control-center/cc_zht.js"></script>
 <script src="https://resolutetinging.github.io/control-center/cc_track.js" data-cc-key="optimizer" data-cc-label="Daily Optimizer"></script>
