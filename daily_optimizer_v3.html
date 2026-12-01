@@ -678,6 +678,27 @@ input:checked+.js-slider:before{transform:translateX(13px);}
     <!-- 10-21：一列一個行程；🔥=高耗能、☕=一般。#calInput 隱藏，存檔／生成沿用其文字（高耗能列行尾加 🔥） -->
     <div id="calRows"></div>
     <button type="button" class="feel-add-btn" id="calAddBtn" style="width:100%;" onclick="calAddRow('')">＋ 新增一列</button>
+    <!-- 12-01：固定行程（每週自動帶入） -->
+    <div id="fixedBox" style="margin-top:10px;">
+      <button type="button" class="feel-add-btn" id="fixedToggle" style="width:100%;" onclick="fixedToggleBox()">📌 固定行程（每週自動帶入）▾</button>
+      <div id="fixedPanel" style="display:none;margin-top:8px;padding:10px 12px;border:1px solid #cec8bf;border-radius:10px;background:#f4f1ec;">
+        <div id="fixedList"></div>
+        <div style="font-size:12px;color:#7a7570;margin:8px 0 4px;">新增固定行程</div>
+        <input type="text" class="minput" id="fixedName" maxlength="30" placeholder="名稱，例：打工" style="margin-bottom:6px;">
+        <div id="fixedDays" style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:#38342e;margin-bottom:6px;">
+          <label><input type="checkbox" value="1"> 一</label><label><input type="checkbox" value="2"> 二</label><label><input type="checkbox" value="3"> 三</label><label><input type="checkbox" value="4"> 四</label><label><input type="checkbox" value="5"> 五</label><label><input type="checkbox" value="6"> 六</label><label><input type="checkbox" value="0"> 日</label>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:13px;color:#38342e;">
+          <input type="time" class="minput" id="fixedStart" value="09:00" style="flex:1;min-width:0;"> 至 <input type="time" class="minput" id="fixedEnd" value="17:00" style="flex:1;min-width:0;">
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#38342e;margin-bottom:8px;">
+          <label><input type="checkbox" id="fixedHigh"> 高耗能🔥</label>
+          <label><input type="checkbox" id="fixedOut"> 在別處（自動選外出日）</label>
+        </div>
+        <div id="fixedWarn" style="font-size:12px;color:#a06050;min-height:14px;"></div>
+        <button type="button" class="feel-add-btn" style="width:100%;" onclick="fixedAdd()">＋ 加入固定行程</button>
+      </div>
+    </div>
     <textarea class="area" id="calInput" rows="4" style="display:none"></textarea>
   </div>
 
@@ -1078,6 +1099,97 @@ function calRowsFromText(raw){
   String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach(l=>calAddRow(l));
   if(!document.querySelector('#calRows .cal-row'))calAddRow('');
   calSync();
+}
+/* ── 12-01：固定行程（每週自動帶入）。key=optimizer_fixed_events；讀取逐筆驗證，壞資料丟棄 ── */
+const FIXED_KEY='optimizer_fixed_events';
+const FIXED_DOW=['日','一','二','三','四','五','六'];
+function _fxMin(t){const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t||''));return m?(+m[1])*60+(+m[2]):null;}
+function fixedSanitize(arr){
+  if(!Array.isArray(arr))return [];
+  const seen=new Set();
+  return arr.filter(e=>{
+    if(!e||typeof e!=='object')return false;
+    if(typeof e.id!=='string'||!/^[a-z0-9_-]{1,40}$/i.test(e.id)||seen.has(e.id))return false;
+    if(typeof e.name!=='string'||!e.name.trim()||e.name.length>30||/[\r\n]/.test(e.name))return false;
+    if(!Array.isArray(e.days)||!e.days.length||!e.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6))return false;
+    const a=_fxMin(e.start),b=_fxMin(e.end);
+    if(a===null||b===null||b<=a)return false;
+    seen.add(e.id);return true;
+  }).map(e=>({id:e.id,name:e.name.trim(),days:[...new Set(e.days)].sort(),start:e.start,end:e.end,high:e.high===true,out:e.out===true}));
+}
+function loadFixedEvents(){try{return fixedSanitize(JSON.parse(localStorage.getItem(FIXED_KEY)||'[]'));}catch(e){return[];}}
+function saveFixedEvents(arr){try{localStorage.setItem(FIXED_KEY,JSON.stringify(fixedSanitize(arr)));}catch(e){}}
+function fixedToggleBox(){
+  const p=document.getElementById('fixedPanel');
+  const open=p.style.display==='none';
+  p.style.display=open?'block':'none';
+  document.getElementById('fixedToggle').textContent='📌 固定行程（每週自動帶入）'+(open?'▴':'▾');
+  if(open)fixedRender();
+}
+function fixedRender(){
+  const box=document.getElementById('fixedList');if(!box)return;
+  const arr=loadFixedEvents();
+  if(!arr.length){box.innerHTML='<div style="font-size:12px;color:#9a9088;">（尚無固定行程）</div>';return;}
+  box.innerHTML=arr.map(e=>`<div style="display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #e4dfd8;font-size:13px;color:#38342e;">
+    <div style="flex:1;min-width:0;">${esc(e.name)}　週${e.days.map(d=>FIXED_DOW[d]).join('、')}　${esc(e.start)}-${esc(e.end)}${e.high?' 🔥':''}${e.out?' 外出':''}</div>
+    <button type="button" class="cal-eb" onclick="fixedRemove('${esc(e.id)}')" title="刪除">✕</button></div>`).join('');
+}
+function fixedAdd(){
+  const warn=document.getElementById('fixedWarn');
+  const name=document.getElementById('fixedName').value.trim();
+  const days=[...document.querySelectorAll('#fixedDays input:checked')].map(x=>+x.value);
+  const start=document.getElementById('fixedStart').value,end=document.getElementById('fixedEnd').value;
+  const ev={id:'fx'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),name,days,start,end,
+    high:document.getElementById('fixedHigh').checked,out:document.getElementById('fixedOut').checked};
+  if(!name||name.length>30){warn.textContent='請輸入名稱（30 字內）';return;}
+  if(!days.length){warn.textContent='請至少勾選一個星期';return;}
+  if(_fxMin(start)===null||_fxMin(end)===null||_fxMin(end)<=_fxMin(start)){warn.textContent='結束時間必須晚於開始時間';return;}
+  warn.textContent='';
+  const arr=loadFixedEvents();arr.push(ev);saveFixedEvents(arr);
+  document.getElementById('fixedName').value='';
+  document.querySelectorAll('#fixedDays input').forEach(x=>x.checked=false);
+  fixedRender();
+}
+function fixedRemove(id){saveFixedEvents(loadFixedEvents().filter(e=>e.id!==id));fixedRender();}
+/* 以 displayKey 推算當日星期（不用 new Date() 取今天） */
+function _fxDow(){return new Date(displayKey.replace('review_','')+'T12:00:00').getDay();}
+function fixedEventsOfDay(){const dw=_fxDow();return loadFixedEvents().filter(e=>e.days.includes(dw));}
+/* 載入某日期時自動帶入；該日 review 的 fixedApplied 記錄已帶過的 id，使用者刪掉後不再加回 */
+function applyFixedEvents(){
+  try{
+    const evs=fixedEventsOfDay();if(!evs.length)return;
+    let ex={};try{ex=JSON.parse(localStorage.getItem(displayKey)||'{}')||{};}catch(e){ex={};}
+    const applied=Array.isArray(ex.fixedApplied)?ex.fixedApplied.filter(x=>typeof x==='string'):[];
+    const todo=evs.filter(e=>!applied.includes(e.id));
+    if(!todo.length)return;
+    const have=[...document.querySelectorAll('#calRows .cal-txt')].map(i=>i.value.trim());
+    let needOut=false;
+    todo.forEach(e=>{
+      const line=e.start+'-'+e.end+' '+e.name;
+      if(!have.includes(line)){
+        document.querySelectorAll('#calRows .cal-row').forEach(r=>{if(!r.querySelector('.cal-txt').value.trim())r.remove();});
+        const r=calAddRow(line);
+        r._manual=true;r._hi=e.high;calSetBtn(r);
+        have.push(line);
+      }
+      applied.push(e.id);
+      if(e.out)needOut=true;
+    });
+    if(!document.querySelector('#calRows .cal-row'))calAddRow('');
+    calSync();
+    ex.fixedApplied=applied;
+    localStorage.setItem(displayKey,JSON.stringify(ex));
+    if(needOut&&!selLoc){const b=document.querySelector('[data-loc="外出日"]');if(b)pick(b,'loc');}
+  }catch(e){}
+}
+/* 存檔用：#calInput 仍含當日固定行程名稱 → fixedDay:[名稱…]，否則刪除欄位 */
+function withFixedDay(obj){
+  try{
+    const lines=document.getElementById('calInput').value.split(/\r?\n/);
+    const names=fixedEventsOfDay().map(e=>e.name).filter(n=>lines.some(l=>l.includes(n)));
+    if(names.length)obj.fixedDay=names;else delete obj.fixedDay;
+  }catch(e){}
+  return obj;
 }
 calAddRow('');
 
@@ -2782,7 +2894,7 @@ function renderWorkdayOut(){
   document.getElementById('savedToast').style.display='none';
   // 存 workdayMode 標記
   const existing=JSON.parse(localStorage.getItem(displayKey)||'{}');
-  localStorage.setItem(displayKey,JSON.stringify({...existing,workdayMode:true,combatPower:pwr,...sickSaveFields(),mode:selMode,feel:selFeel,taskLibrary:allNames}));
+  localStorage.setItem(displayKey,JSON.stringify(withFixedDay({...existing,workdayMode:true,combatPower:pwr,...sickSaveFields(),mode:selMode,feel:selFeel,taskLibrary:allNames})));
   // 覆盤：正常模式，帶入所有任務
   renderReview(allNames);
   const o=document.getElementById('outSec');
@@ -2850,7 +2962,7 @@ function renderOut(r){
     .filter(s=>s.tag!=='break'&&s.tag!=='cal')
     .map(s=>({time:s.time,task:s.task,note:s.note||''}));
   const existing = JSON.parse(localStorage.getItem(displayKey)||'{}');
-  localStorage.setItem(displayKey, JSON.stringify({
+  localStorage.setItem(displayKey, JSON.stringify(withFixedDay({
     ...existing,
     aiScheduled,
     fullSchedule: r.schedule||[],
@@ -2861,7 +2973,7 @@ function renderOut(r){
     ...sickSaveFields(),...pipesSickFields(),
     mode: selMode,
     feel: selFeel,
-  }));
+  })));
 
   // pass exact matched names to review
   const reviewNames = inList.length ? inList : selectedNames.length ? selectedNames : getEffectiveTasks().slice(0,5).map(t=>t.text);
@@ -3137,13 +3249,13 @@ function renderPipeSandbox(result,isMock=false,errMsg=''){
   // 存基礎資料到 localStorage
   const ex=JSON.parse(localStorage.getItem(displayKey)||'{}');
   const allReviewNames=[...getEffectiveTasks().map(t=>t.text),..._tempBricks];
-  localStorage.setItem(displayKey,JSON.stringify({...ex,
+  localStorage.setItem(displayKey,JSON.stringify(withFixedDay({...ex,
     pipes:_pipes,skipTasks:_skipTasks,pipeAssignments:{},tempBricks:_tempBricks,
     summary:result.summary||'',capacityAdvice:capAdvice,
     calEvents:document.getElementById('calInput').value.trim(),
     taskLibrary:getEffectiveTasks().map(t=>t.text),
     combatPower:pwr,...sickSaveFields(),...pipesSickFields(),mode:selMode,feel:selFeel,
-  }));
+  })));
 
   renderReview(allReviewNames);
   const o=document.getElementById('outSec');
@@ -3280,6 +3392,8 @@ function calibrateCapacity(cp,anchorDate){
       let r;try{r=JSON.parse(localStorage.getItem('review_'+ds)||'null');}catch(e){continue;}
       if(!r||typeof r!=='object')continue;
       if(r.restMode||r.combatSick===true)continue;
+      // 12-01：固定行程日（例：整天打工）只剩下班後少量時間，完成量不代表平常承受力，排除以免拉低校正
+      if(Array.isArray(r.fixedDay)&&r.fixedDay.length)continue;
       const rcp=r.combatPower;
       if(typeof rcp!=='number'||!Number.isFinite(rcp)||rcp<=0)continue;
       if(!Array.isArray(r.items)||!r.items.length)continue;
@@ -3995,6 +4109,7 @@ async function saveReview(){
   }),overall,savedAt:new Date().toISOString()};
   // 11-12 身體不適：今天的覆盤存檔時，若現在被標記或既有紀錄帶標記，同步 combatPower 與標記欄位（取消標記會清掉）；從未標記過的紀錄不動
   if(displayKey===todayKey()&&(pwrSick||existing.combatSick===true))Object.assign(data,{combatPower:pwr},sickSaveFields());
+  withFixedDay(data); // 12-01：打工日標記（供校正排除與 AI 反饋）
   localStorage.setItem(displayKey,JSON.stringify(data));
   renderCrefDist();
   logOverloadDay(data,displayKey.replace('review_',''));
@@ -4092,6 +4207,9 @@ async function genReviewFeedback(){
   const cp=saved.combatPower||pwr||0;
   const cpLabel=cp>=80?'🔥 Peak（80+）':cp>=70?'⚡ Stable（70-79）':cp>=60?'⚠ Caution（60-69）':'🔴 Critical（<60）';
   const isVacation=!!saved.restMode;
+  const _fxNames=Array.isArray(saved.fixedDay)?saved.fixedDay.filter(x=>typeof x==='string').map(x=>x.slice(0,30)):[];
+  const _fxEvs=loadFixedEvents();
+  const fixedNote=_fxNames.length?'今天有固定行程：'+_fxNames.map(n=>{const e=_fxEvs.find(x=>x.name===n);return n+(e?'（'+e.start+'-'+e.end+'）':'');}).join('、')+'，完成率與 status 以下班後剩餘時間的合理量判斷'+NL:'';
   const sickNote=saved.combatSick===true?'使用者前一晚標記身體不適，評估當日表現時以恢復為優先，不以產出量苛責'+NL:''; // 依該筆 review 自帶欄位，不讀今天狀態
 
   // ── 計畫層：優先用 aiScheduled，沒有就用任務庫 ──
@@ -4222,7 +4340,8 @@ async function genReviewFeedback(){
       // 避免完成率虛高誤導week_plan的配速建議。
       const doneScore=(data.items||[]).reduce((s,i)=>s+(i.status==='done'?1:i.status==='part'?0.5:0),0);
       const pct=total?Math.round(doneScore/total*100):null;
-      return `  ${date.slice(5)}：戰力${data.combatPower??'—'}%`+(pct!=null?`、完成率${pct}%`:'')+(wOverload.length?'、有過載':'');
+      return `  ${date.slice(5)}：戰力${data.combatPower??'—'}%`+(pct!=null?`、完成率${pct}%`:'')+(wOverload.length?'、有過載':'')
+        +(Array.isArray(data.fixedDay)&&data.fixedDay.length?'（'+data.fixedDay.filter(x=>typeof x==='string').map(x=>x.slice(0,30)).join('、')+'）':'');
     });
     const weekContextSection=weekDays.length>1
       ? NL+'【本週記錄（week_plan只能引用這裡列出的天數/數字，禁止虛構超出範圍的內容）】'+NL+weekLines.join(NL)
@@ -4233,7 +4352,7 @@ async function genReviewFeedback(){
       +'嚴禁提及【實際覆盤結果】【AI 預排任務】【今日 Calendar 行程】以外的任何活動或事項名稱，不可自行編造具體事件（例如晚餐、逛街、看書店等未列出的活動）。'+NL+NL
       +'日期：'+dateStr+'　模式：'+(saved.mode||'未知')+'　體感：'+(saved.feel||'未知')+NL
       +'今日戰力：'+cp+'% '+cpLabel+'　期待基準：'+cpExpect+NL
-      +sickNote
+      +sickNote+fixedNote
       +(completionPct!=null?'今日完成率：'+completionPct+'%（'+saved.items.length+'項中done算1分、part算0.5分加總）'+NL:'')
       +(saved.depleted_at?'⚡ 能量低點：'+saved.depleted_at+NL:'')
       +planSection+overloadSection+alignSection+weekContextSection+NL+NL
@@ -4321,6 +4440,7 @@ function loadSavedReview(key){
   displayKey=key||todayKey();
   moodCardRender();
   updateCapLive(); // 11-12：即時預估以 displayKey 為校正錨點，切換日期後重算
+  applyFixedEvents(); // 12-01：固定行程自動帶入（以 displayKey 推算星期）
   const saved=JSON.parse(localStorage.getItem(displayKey)||'{}');
   renderDepletedRow();
   if(saved.overall)document.getElementById('overallFeedback').value=saved.overall;
