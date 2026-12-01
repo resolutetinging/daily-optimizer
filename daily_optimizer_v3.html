@@ -1154,31 +1154,27 @@ function fixedRemove(id){saveFixedEvents(loadFixedEvents().filter(e=>e.id!==id))
 /* 以 displayKey 推算當日星期（不用 new Date() 取今天） */
 function _fxDow(){return new Date(displayKey.replace('review_','')+'T12:00:00').getDay();}
 function fixedEventsOfDay(){const dw=_fxDow();return loadFixedEvents().filter(e=>e.days.includes(dw));}
-/* 載入某日期時自動帶入；該日 review 的 fixedApplied 記錄已帶過的 id，使用者刪掉後不再加回 */
+/* 12-01：今天載入時自動帶入固定行程（只限今天，瀏覽過去記錄不改舊資料）。
+   今日行程列本來就不跨重新整理保存，因此不記「已帶過」：每次載入今天、該列不在就補上；刪掉後重新整理會再出現 */
 function applyFixedEvents(){
   try{
+    if(displayKey!==todayKey())return;
     const evs=fixedEventsOfDay();if(!evs.length)return;
-    let ex={};try{ex=JSON.parse(localStorage.getItem(displayKey)||'{}')||{};}catch(e){ex={};}
-    const applied=Array.isArray(ex.fixedApplied)?ex.fixedApplied.filter(x=>typeof x==='string'):[];
-    const todo=evs.filter(e=>!applied.includes(e.id));
-    if(!todo.length)return;
-    const have=[...document.querySelectorAll('#calRows .cal-txt')].map(i=>i.value.trim());
-    let needOut=false;
-    todo.forEach(e=>{
+    const have=[...document.querySelectorAll('#calRows .cal-txt')].map(i=>i.value.replace(/\s*🔥\s*$/,'').trim());
+    let needOut=false,added=false;
+    evs.forEach(e=>{
       const line=e.start+'-'+e.end+' '+e.name;
       if(!have.includes(line)){
         document.querySelectorAll('#calRows .cal-row').forEach(r=>{if(!r.querySelector('.cal-txt').value.trim())r.remove();});
         const r=calAddRow(line);
         r._manual=true;r._hi=e.high;calSetBtn(r);
-        have.push(line);
+        have.push(line);added=true;
       }
-      applied.push(e.id);
       if(e.out)needOut=true;
     });
+    if(!added)return;
     if(!document.querySelector('#calRows .cal-row'))calAddRow('');
     calSync();
-    ex.fixedApplied=applied;
-    localStorage.setItem(displayKey,JSON.stringify(ex));
     if(needOut&&!selLoc){const b=document.querySelector('[data-loc="外出日"]');if(b)pick(b,'loc');}
   }catch(e){}
 }
