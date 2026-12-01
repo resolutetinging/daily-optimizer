@@ -4280,10 +4280,13 @@ async function genReviewFeedback(){
       return {content:(choice?.message?.content||'').replace(/```json|```/g,'').trim(),finishReason:choice?.finish_reason};
     }
     async function runFeedbackAttempt(model){
-      let{content,finishReason}=await fetchFeedbackContent(model,1200);
+      // 12-01：1200→2160 兩次都被隱藏推理吃光時 content 為空，JSON.parse('') 噴
+      // 「Unexpected end of JSON input」；預算改比照 generate()（起跳 2400、放大 1.8 倍再試一次）
+      let{content,finishReason}=await fetchFeedbackContent(model,2400);
       if(finishReason==='length'){ // 08-26：不再要求content空白，殘句同樣算截斷
-        ({content,finishReason}=await fetchFeedbackContent(model,2160));
+        ({content,finishReason}=await fetchFeedbackContent(model,4320));
       }
+      if(!content) throw new Error(finishReason==='length'?'AI 推理用完字數額度、沒有產出內容，請再按一次':'AI 回傳空白內容，請再按一次');
       try{ return JSON.parse(content); }
       catch(parseErr){
         const braceStart=content.indexOf('{'),braceEnd=content.lastIndexOf('}');
