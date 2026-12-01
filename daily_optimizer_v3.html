@@ -675,7 +675,7 @@ input:checked+.js-slider:before{transform:translateX(13px);}
 
   <div class="stitle" id="sec-cal">📅 今日行程（從 Google Calendar 複製）</div>
   <div class="wrap">
-    <!-- 10-21：一列一個行程；🔥=高耗能、☕=一般。#calInput 隱藏，存檔／生成沿用其文字（高耗能列行尾加 🔥） -->
+    <!-- 10-21：一列一個行程；🔥=高耗能、🌗=中耗能、☕=一般。#calInput 隱藏，存檔／生成沿用其文字（高耗能列行尾加 🔥、中耗能加 🌗） -->
     <div id="calRows"></div>
     <button type="button" class="feel-add-btn" id="calAddBtn" style="width:100%;" onclick="calAddRow('')">＋ 新增一列</button>
     <!-- 12-01：固定行程（每週自動帶入） -->
@@ -692,7 +692,9 @@ input:checked+.js-slider:before{transform:translateX(13px);}
           <input type="time" class="minput" id="fixedStart" value="09:00" style="flex:1;min-width:0;"> 至 <input type="time" class="minput" id="fixedEnd" value="17:00" style="flex:1;min-width:0;">
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#38342e;margin-bottom:8px;">
-          <label><input type="checkbox" id="fixedHigh"> 高耗能🔥</label>
+          <label><input type="radio" name="fixedEnergy" value="low"> ☕一般</label>
+          <label><input type="radio" name="fixedEnergy" value="mid" checked> 🌗中耗能</label>
+          <label><input type="radio" name="fixedEnergy" value="high"> 🔥高耗能</label>
           <label><input type="checkbox" id="fixedOut"> 在別處（自動選外出日）</label>
         </div>
         <div id="fixedWarn" style="font-size:12px;color:#a06050;min-height:14px;"></div>
@@ -977,7 +979,7 @@ function buildHintFromTasks(pipeType, tasks, used, n){
 function parseCalNames(raw){
   if(!raw)return new Set();
   return new Set(raw.split('\n')
-    .map(l=>l.replace(/^\s*\d{1,2}[:：]\d{2}\s*(?:[-–—~～]\s*\d{1,2}[:：]\d{2})?\s*/,'').replace(/\s*🔥\s*$/,'').trim()) // 10-21：去掉行尾 🔥
+    .map(l=>l.replace(/^\s*\d{1,2}[:：]\d{2}\s*(?:[-–—~～]\s*\d{1,2}[:：]\d{2})?\s*/,'').replace(/\s*(?:🔥|🌗)\s*$/,'').trim()) // 10-21：去掉行尾 🔥
     .filter(s=>s.length>1));
 }
 
@@ -985,10 +987,10 @@ function parseCalNames(raw){
 function parseCalEvents(raw){
   if(!raw)return [];
   return raw.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
-    // 10-21：行尾 🔥 = 高耗能，name 去掉 🔥，回傳多 energy:'high'|'mid'
-    const hot=/🔥\s*$/.test(l);
-    l=l.replace(/\s*🔥\s*$/,'').trim();
-    const energy=hot?'high':'mid';
+    // 10-21：行尾 🔥 = 高耗能，name 去掉 🔥，回傳多 energy:'high'|'mid'|'low'
+    // 12-01：行尾 🌗 = 中耗能；無標記＝一般 'low'（☕，不計負荷）
+    const energy=/🔥\s*$/.test(l)?'high':/🌗\s*$/.test(l)?'mid':'low';
+    l=l.replace(/\s*(?:🔥|🌗)\s*$/,'').trim();
     // HH:MM-HH:MM name
     let m=l.match(/^(\d{1,2}[:：]\d{2})\s*[-–—~～]\s*(\d{1,2}[:：]\d{2})\s+(.+)/);
     if(m)return{start:m[1].replace('：',':'),end:m[2].replace('：',':'),name:m[3].trim(),energy};
@@ -1012,7 +1014,7 @@ const HIGH_ENERGY_CAL_KEYWORDS=['面試','斗數課','斗數學習']; // 名稱�
 function calIsHighByName(t){return HIGH_ENERGY_CAL_KEYWORDS.some(k=>String(t||'').includes(k));}
 /* 檢查單列文字，回傳提示字串（空字串＝沒問題）；不阻擋輸入 */
 function calRowWarn(text){
-  const t=String(text||'').replace(/\s*🔥\s*$/,'').trim();
+  const t=String(text||'').replace(/\s*(?:🔥|🌗)\s*$/,'').trim();
   if(!t)return '';
   if(parseCalEvents(t).length)return (()=>{
     const m=t.match(/^(\d{1,2})[:：](\d{2})\s*[-–—~～]\s*(\d{1,2})[:：](\d{2})\s+/);
@@ -1028,19 +1030,20 @@ function calSync(){
   const lines=[];
   rows.forEach(r=>{
     const inp=r.querySelector('.cal-txt');
-    const t=inp.value.replace(/\s*🔥\s*$/,'').trim();
+    const t=inp.value.replace(/\s*(?:🔥|🌗)\s*$/,'').trim();
     r.querySelector('.cal-warn').textContent=calRowWarn(t);
     if(!t)return; // 空白列忽略
-    lines.push(t+(r._hi?' 🔥':''));
+    lines.push(t+(r._en==='high'?' 🔥':r._en==='mid'?' 🌗':''));
   });
   document.getElementById('calInput').value=lines.join('\n');
   updateCapLive(); // 10-21：行程（含🔥）變動時即時更新
 }
 function calSetBtn(r){
   const b=r.querySelector('.cal-eb');
-  b.textContent=r._hi?'🔥':'☕';
-  b.classList.toggle('on',!!r._hi);
-  b.title=r._hi?'高耗能行程（點擊改為一般）':'一般行程（點擊改為高耗能）';
+  const en=r._en||'low';
+  b.textContent=en==='high'?'🔥':en==='mid'?'🌗':'☕';
+  b.classList.toggle('on',en!=='low');
+  b.title=en==='high'?'高耗能行程（點擊改為一般）':en==='mid'?'中耗能行程（點擊改為高耗能）':'一般行程（點擊改為中耗能）';
 }
 function calAddRow(text,afterRow){
   const wrap=document.getElementById('calRows');
@@ -1056,14 +1059,14 @@ function calAddRow(text,afterRow){
   warn.className='cal-warn';
   main.appendChild(inp);main.appendChild(btn);r.appendChild(main);r.appendChild(warn);
   const raw=String(text||'').trim();
-  const hadFire=/🔥\s*$/.test(raw);
-  inp.value=raw.replace(/\s*🔥\s*$/,'').trim();
+  const rawEn=/🔥\s*$/.test(raw)?'high':/🌗\s*$/.test(raw)?'mid':'';
+  inp.value=raw.replace(/\s*(?:🔥|🌗)\s*$/,'').trim();
   r._manual=false;
-  r._hi=hadFire||calIsHighByName(inp.value);
+  r._en=rawEn||(calIsHighByName(inp.value)?'high':'low');
   calSetBtn(r);
-  btn.addEventListener('click',()=>{r._manual=true;r._hi=!r._hi;calSetBtn(r);calSync();});
+  btn.addEventListener('click',()=>{r._manual=true;r._en=({low:'mid',mid:'high',high:'low'})[r._en||'low'];calSetBtn(r);calSync();});
   inp.addEventListener('input',()=>{
-    if(!r._manual){r._hi=calIsHighByName(inp.value);calSetBtn(r);} // 手動點過的列不再被關鍵字覆蓋
+    if(!r._manual){r._en=calIsHighByName(inp.value)?'high':'low';calSetBtn(r);} // 手動點過的列不再被關鍵字覆蓋
     calSync();
   });
   // 10-29：Enter 在下方新增一列並跳過去；下一列已是空白列就直接跳過去；中文輸入法選字的 Enter 不觸發
@@ -1083,8 +1086,8 @@ function calAddRow(text,afterRow){
     let last=r;
     lines.forEach((ln,i)=>{
       if(i===0&&!inp.value.trim()){
-        inp.value=ln.replace(/\s*🔥\s*$/,'').trim();
-        r._hi=/🔥\s*$/.test(ln)||calIsHighByName(inp.value);calSetBtn(r);
+        inp.value=ln.replace(/\s*(?:🔥|🌗)\s*$/,'').trim();
+        r._en=/🔥\s*$/.test(ln)?'high':/🌗\s*$/.test(ln)?'mid':(calIsHighByName(inp.value)?'high':'low');calSetBtn(r);
       }else last=calAddRow(ln,last);
     });
     calSync();
@@ -1115,7 +1118,11 @@ function fixedSanitize(arr){
     const a=_fxMin(e.start),b=_fxMin(e.end);
     if(a===null||b===null||b<=a)return false;
     seen.add(e.id);return true;
-  }).map(e=>({id:e.id,name:e.name.trim(),days:[...new Set(e.days)].sort(),start:e.start,end:e.end,high:e.high===true,out:e.out===true}));
+  }).map(e=>{
+    // 12-01：energy 三級；舊資料只有 high 布林 → true→'high'、否則'low'；寫入同時保留 high 布林供舊版頁面讀取
+    const energy=(e.energy==='high'||e.energy==='mid'||e.energy==='low')?e.energy:(e.high===true?'high':'low');
+    return {id:e.id,name:e.name.trim(),days:[...new Set(e.days)].sort(),start:e.start,end:e.end,energy,high:energy==='high',out:e.out===true};
+  });
 }
 function loadFixedEvents(){try{return fixedSanitize(JSON.parse(localStorage.getItem(FIXED_KEY)||'[]'));}catch(e){return[];}}
 function saveFixedEvents(arr){try{localStorage.setItem(FIXED_KEY,JSON.stringify(fixedSanitize(arr)));}catch(e){}}
@@ -1131,7 +1138,7 @@ function fixedRender(){
   const arr=loadFixedEvents();
   if(!arr.length){box.innerHTML='<div style="font-size:12px;color:#9a9088;">（尚無固定行程）</div>';return;}
   box.innerHTML=arr.map(e=>`<div style="display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #e4dfd8;font-size:13px;color:#38342e;">
-    <div style="flex:1;min-width:0;">${esc(e.name)}　週${e.days.map(d=>FIXED_DOW[d]).join('、')}　${esc(e.start)}-${esc(e.end)}${e.high?' 🔥':''}${e.out?' 外出':''}</div>
+    <div style="flex:1;min-width:0;">${esc(e.name)}　週${e.days.map(d=>FIXED_DOW[d]).join('、')}　${esc(e.start)}-${esc(e.end)}${e.energy==='high'?' 🔥':e.energy==='mid'?' 🌗':' ☕'}${e.out?' 外出':''}</div>
     <button type="button" class="cal-eb" onclick="fixedRemove('${esc(e.id)}')" title="刪除">✕</button></div>`).join('');
 }
 function fixedAdd(){
@@ -1140,7 +1147,7 @@ function fixedAdd(){
   const days=[...document.querySelectorAll('#fixedDays input:checked')].map(x=>+x.value);
   const start=document.getElementById('fixedStart').value,end=document.getElementById('fixedEnd').value;
   const ev={id:'fx'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),name,days,start,end,
-    high:document.getElementById('fixedHigh').checked,out:document.getElementById('fixedOut').checked};
+    energy:(document.querySelector('input[name="fixedEnergy"]:checked')||{}).value||'mid',out:document.getElementById('fixedOut').checked};
   if(!name||name.length>30){warn.textContent='請輸入名稱（30 字內）';return;}
   if(!days.length){warn.textContent='請至少勾選一個星期';return;}
   if(_fxMin(start)===null||_fxMin(end)===null||_fxMin(end)<=_fxMin(start)){warn.textContent='結束時間必須晚於開始時間';return;}
@@ -1160,14 +1167,14 @@ function applyFixedEvents(){
   try{
     if(displayKey!==todayKey())return;
     const evs=fixedEventsOfDay();if(!evs.length)return;
-    const have=[...document.querySelectorAll('#calRows .cal-txt')].map(i=>i.value.replace(/\s*🔥\s*$/,'').trim());
+    const have=[...document.querySelectorAll('#calRows .cal-txt')].map(i=>i.value.replace(/\s*(?:🔥|🌗)\s*$/,'').trim());
     let needOut=false,added=false;
     evs.forEach(e=>{
       const line=e.start+'-'+e.end+' '+e.name;
       if(!have.includes(line)){
         document.querySelectorAll('#calRows .cal-row').forEach(r=>{if(!r.querySelector('.cal-txt').value.trim())r.remove();});
         const r=calAddRow(line);
-        r._manual=true;r._hi=e.high;calSetBtn(r);
+        r._manual=true;r._en=e.energy;calSetBtn(r);
         have.push(line);added=true;
       }
       if(e.out)needOut=true;
@@ -1229,17 +1236,19 @@ function sanitizePipes(result, calEvents, tasks, pwr, closeMin){
   const calNames=parseCalNames(calEvents);
   // 10-21：高耗能行程名稱集合（AI 回傳的同名 pipe 也要補 energy 與 hint）
   const hiCalNames=new Set(parseCalEvents(calEvents).filter(e=>e.energy==='high').map(e=>normalizeCJK(e.name)));
+  const midCalNames=new Set(parseCalEvents(calEvents).filter(e=>e.energy==='mid').map(e=>normalizeCJK(e.name))); // 12-01：🌗 中耗能
   result.pipes=result.pipes.map(p=>{
     // 10-21：AI 會照抄 prompt 裡行尾的 🔥，比對前先去掉，否則認不出是行程、被改名成「強制充能」
-    const rawLabel=(p.label||'').replace(/\s*🔥\s*$/,'').trim();
+    const rawLabel=(p.label||'').replace(/\s*(?:🔥|🌗)\s*$/,'').trim();
     let label=normalizeCJK(rawLabel);
     const isCalEvent=p.type==='rest'&&(calNames.has(label)||calNames.has(rawLabel));
     let hint;
-    let hiCal=false;
+    let hiCal=false,midCal=false;
     if(p.type==='rest'){
       if(isCalEvent){
         hiCal=hiCalNames.has(normalizeCJK(label))||hiCalNames.has(normalizeCJK((p.label||'').trim()));
-        hint=hiCal?'📅 高耗能行程，不排任務':'📅 行程佔用，不排任務'; // 10-21
+        midCal=!hiCal&&(midCalNames.has(normalizeCJK(label))||midCalNames.has(normalizeCJK((p.label||'').trim())));
+        hint=hiCal?'📅 高耗能行程，不排任務':midCal?'📅 中耗能行程，不排任務':'📅 行程佔用，不排任務'; // 10-21
       } else {
         hint='🔒 強制休息，不排任務';
         const valid=new Set(LABEL_OPTIONS.rest);
@@ -1250,7 +1259,7 @@ function sanitizePipes(result, calEvents, tasks, pwr, closeMin){
       if(!valid.has(label))label=LABEL_DEFAULT[p.type]||label;
       hint='💡 請從任務積木中挑選'; // 11-09：hint 由最後 _assignPipeHints 統一分配（同任務一天只建議一次）
     }
-    return hiCal?{...p,label,hint,energy:'high'}:{...p,label,hint};
+    return hiCal?{...p,label,hint,energy:'high'}:midCal?{...p,label,hint,energy:'mid'}:{...p,label,hint};
   });
   /* ── 強制注入 AI 漏掉的 Calendar 行程 ── */
   const parsedCal=parseCalEvents(calEvents);
@@ -1276,6 +1285,8 @@ function sanitizePipes(result, calEvents, tasks, pwr, closeMin){
     // 10-21：高耗能行程多帶 energy:'high' 與專屬 hint（仍為 rest，不排任務）
     if(!already)result.pipes.push(ev.energy==='high'
       ?{start:ev.start,end:ev.end,type:'rest',label:ev.name,hint:'📅 高耗能行程，不排任務',energy:'high'}
+      :ev.energy==='mid'
+      ?{start:ev.start,end:ev.end,type:'rest',label:ev.name,hint:'📅 中耗能行程，不排任務',energy:'mid'}
       :{start:ev.start,end:ev.end,type:'rest',label:ev.name,hint:'📅 行程佔用，不排任務'});
   });
   /* ── 依時序排序 ── */
@@ -2755,6 +2766,7 @@ async function generate(){
 7. 單一水管（非Calendar行程）建議不超過2小時；同屬性任務需求時間更長時，拆成兩段水管，中間插入短暫rest緩衝
 8. AI排定的相鄰水管之間（不含Calendar鎖定行程前後）應留數分鐘緩衝，不必分秒緊貼相接
 9. 行尾有 🔥 的 Calendar 行程為高耗能（面試、上課等）：其前 30 分鐘與其後 30 分鐘由系統自動保留為緩衝／休息，請勿在這兩段排任何水管；其後 30–60 分鐘只排 low 或 rest；該行程 label 仍原封不動用行程名稱（不含 🔥）。
+   行尾有 🌗 的 Calendar 行程為中耗能（例如打工）：占用該時段、不排任務，不另留前後緩衝；label 一樣只用行程名稱（不含 🌗）。
 10. 閉館時間後只可排 low 或 rest（外出日依行程，不適用）；系統也會強制把閉館後的 high／mid 改為 low。
 
 格式：{"summary":"一句話策略叮嚀（45字內）","pipes":[{"start":"09:30","end":"12:00","type":"high","label":"深度高能","hint":""}],"skipTasks":["原始任務名"]}`;
@@ -3501,12 +3513,18 @@ function calcCapacityAdvice(taskNames,combatPower,calEventsStr,anchorDate,frac){
     if(lvl==='high') w*=hiMult;
     load+=w;
   });
-  // 10-21：🔥 高耗能行程按時數 × TASK_WEIGHT.high × hiMult 加進負荷（☕ 不計）
+  // 10-21：🔥 高耗能行程（另見下方 🌗）按時數 × TASK_WEIGHT.high × hiMult 加進負荷（☕ 不計）
   if(calEventsStr){
     parseCalEvents(calEventsStr).filter(ev=>ev.energy==='high').forEach(ev=>{
       const tm=t=>{const[h,m]=t.split(':').map(Number);return h*60+(m||0);};
       const hrs=(tm(ev.end)-tm(ev.start))/60;
       if(hrs>0) load+=hrs*TASK_WEIGHT.high*hiMult;
+    });
+    // 12-01：🌗 中耗能行程按時數 × TASK_WEIGHT.mid 計入（不乘 hiMult）
+    parseCalEvents(calEventsStr).filter(ev=>ev.energy==='mid').forEach(ev=>{
+      const tm=t=>{const[h,m]=t.split(':').map(Number);return h*60+(m||0);};
+      const hrs=(tm(ev.end)-tm(ev.start))/60;
+      if(hrs>0) load+=hrs*TASK_WEIGHT.mid;
     });
   }
   const cal=calibrateCapacity(cp,anchorDate); // 11-12：anchorDate（YYYY-MM-DD）由呼叫端傳入
