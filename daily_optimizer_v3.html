@@ -2030,7 +2030,7 @@ function pick(btn,g){
   btn.classList.add(cls);
   if(g==='loc') selLoc=btn.dataset.loc;
   else if(g==='mode') selMode=btn.dataset.mode;
-  else if(g==='feel') selFeel=btn.dataset.feel;
+  else if(g==='feel'){selFeel=btn.dataset.feel;updateCapLive();} // 12-09：體感變動即時重算
 }
 
 /* custom loc tags */
@@ -2106,6 +2106,7 @@ function pickCustomFeel(el,label){
   document.querySelectorAll('.feel-custom-pill').forEach(b=>b.classList.remove('sel-blue'));
   el.classList.add('sel-blue');
   selFeel=label;
+  updateCapLive(); // 12-09
 }
 function openCustomFeelInput(){
   document.getElementById('feel-input-wrap').classList.remove('hidden');
@@ -2129,7 +2130,7 @@ function removeCustomFeel(idx){
   const removed=arr[idx];
   arr.splice(idx,1);
   saveCustomFeels(arr);
-  if(selFeel===removed) selFeel='';
+  if(selFeel===removed){selFeel='';updateCapLive();} // 12-09
   renderCustomFeelBtns();
 }
 
@@ -3234,7 +3235,7 @@ function renderPipeSandbox(result,isMock=false,errMsg=''){
   // 載入既有臨時積木
   const exData=JSON.parse(localStorage.getItem(displayKey)||'{}');
   _tempBricks=exData.tempBricks||[];
-  const capAdvice=calcCapacityAdvice([...getEffectiveTasks().map(t=>t.text),..._tempBricks],pwr,document.getElementById('calInput').value.trim(),displayKey.replace('review_',''),capFracForDisplay(result.pipes)); // 10-21：傳入行程文字計高耗能負荷；11-12：校正錨點＝顯示日期；剩餘時間比例
+  const capAdvice=calcCapacityAdvice([...getEffectiveTasks().map(t=>t.text),..._tempBricks],pwr,document.getElementById('calInput').value.trim(),displayKey.replace('review_',''),capFracForDisplay(result.pipes),selFeel); // 12-09：傳入體感；10-21：傳入行程文字計高耗能負荷；11-12：校正錨點＝顯示日期；剩餘時間比例
   sumHtml=buildPipeSummaryHtml(result.summary,capAdvice);
 
   sc.innerHTML=mockNotice+sumHtml
@@ -3473,6 +3474,7 @@ function readCareerGrowth(){
 }
 /* 11-12：今天剩餘時間比例；純函式，nowMin／pipes 由呼叫端算好傳入 */
 const CAP_DAY_START_MIN=480, CAP_DAY_END_MIN=1320, CAP_CRIT_CP=60;
+const FEEL_TIRED_SLACK=0.8; // 12-09：今日體感「疲憊」餘裕八折（Claude 訂的數字，非紀錄校正；只往下調，有能量不加）
 function remainingDayFrac(nowMin,pipes){
   const tm=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+(m||0);};
   if(Array.isArray(pipes)&&pipes.length){
@@ -3497,7 +3499,7 @@ function capFracForDisplay(pipes){
     return remainingDayFrac(h*60+m,pipes);
   }catch(e){return 1;}
 }
-function calcCapacityAdvice(taskNames,combatPower,calEventsStr,anchorDate,frac){ // 10-21：第三參數＝calInput 文字，未傳時行為不變
+function calcCapacityAdvice(taskNames,combatPower,calEventsStr,anchorDate,frac,feel){ // 10-21：第三參數＝calInput 文字，未傳時行為不變
   const cp=Number(combatPower);
   if(combatPower===null||combatPower===undefined||combatPower===''||!Number.isFinite(cp)) return null;
   const energyMap=getTaskEnergyMap();
@@ -3534,16 +3536,17 @@ function calcCapacityAdvice(taskNames,combatPower,calEventsStr,anchorDate,frac){
   // 10-08：可參考選項＝耗能設定為中耗能、今天沒勾選的任務（依任務庫順序），生成當下存起來
   const picked=new Set(taskNames||[]);
   const fr=(typeof frac==='number'&&Number.isFinite(frac))?Math.min(1,Math.max(0,frac)):1;
-  const slack=(cap-load)*fr;
+  const tired=(feel==='疲憊'); // 12-09：疲憊＝比照 Critical 只建議輕量、餘裕 ×0.8；其他體感完全不變
+  const slack=(cap-load)*fr*(tired?FEEL_TIRED_SLACK:1);
   const frF=Math.round(fr*100)/100;
   if(slack>=1-1e-9){
-    const crit=cp<CAP_CRIT_CP;
+    const crit=cp<CAP_CRIT_CP||tired;
     const unit=crit?'low':'mid';
     const opts=(taskData.tasks||[]).filter(t=>!isClosed(t)&&(t.energy||'mid')===unit&&!picked.has(t.text)).map(t=>t.text);
     const spare=crit?Math.max(1,Math.floor(slack/TASK_WEIGHT.low+1e-9)):Math.max(1,Math.floor(slack+1e-9));
-    return {level:'ok',load:r1(load),cap:r1(cap),spare,spareUnit:unit,cp,opts,growth:readCareerGrowth(),frac:frF,...calF};
+    return {level:'ok',load:r1(load),cap:r1(cap),spare,spareUnit:unit,cp,opts,growth:readCareerGrowth(),frac:frF,...(tired?{feelAdj:'tired'}:{}),...calF};
   }
-  return {level:'full',load:r1(load),cap:r1(cap),spare:0,cp,frac:frF,...calF};
+  return {level:'full',load:r1(load),cap:r1(cap),spare:0,cp,frac:frF,...(tired?{feelAdj:'tired'}:{}),...calF};
 }
 function capacityAdviceHtml(a){
   if(!a||typeof a!=='object')return '';
@@ -3566,7 +3569,16 @@ function capacityAdviceHtml(a){
   else if(a.calMode==='ratio') calLine=`依你近 ${CAP_CAL_DAYS} 天 ${Math.floor(Number(a.calN))||0} 天紀錄的完成比例估算（同等級紀錄不足 ${CAP_CAL_BAND_MIN} 天）`;
   else if(a.calMode==='default') calLine=`紀錄不足 ${CAP_CAL_MIN} 天，使用預設係數`;
   if(calLine&&typeof a.frac==='number'&&a.frac<1)calLine+=`；已依今天剩餘時間（約 ${Math.round(a.frac*100)}%）縮小餘裕`;
-  const critNote=(a.level==='ok'&&a.spareUnit==='low')?'<div class="cap-advice-crit" style="margin-top:2px;font-size:11px;color:#7a7570;">今天戰力偏低（Critical），建議優先挑輕量任務</div>':'';
+  const feelTired=(a.feelAdj==='tired');
+  const lowCp=(Number(a.cp)||0)<CAP_CRIT_CP&&a.cap!==undefined&&a.cap!==null;
+  let critNote='';
+  if(a.level==='ok'&&a.spareUnit==='low'){
+    // 12-09：疲憊與戰力 Critical 同時成立只出一段提示（戰力 Critical 優先）；舊存檔無 feelAdj 照舊
+    if(feelTired&&!lowCp) critNote='<div class="cap-advice-crit" style="margin-top:2px;font-size:11px;color:#7a7570;">已依今日體感（疲憊）調整：只建議輕量任務、餘裕八折</div>';
+    else critNote='<div class="cap-advice-crit" style="margin-top:2px;font-size:11px;color:#7a7570;">今天戰力偏低（Critical），建議優先挑輕量任務</div>';
+  }else if(feelTired){
+    critNote='<div class="cap-advice-crit" style="margin-top:2px;font-size:11px;color:#7a7570;">已依今日體感（疲憊）調整：餘裕八折</div>';
+  }
   const calHtml=calLine?`<div class="cap-advice-cal" style="margin-top:2px;font-size:11px;color:#7a7570;">${calLine}</div>`:'';
   const opts=(a.level==='ok'&&Array.isArray(a.opts))?a.opts.filter(o=>typeof o==='string'&&o):[];
   const optHtml=opts.length?`<div class="cap-advice-opts" style="margin-top:3px;font-size:12px;color:#7a7570;">可參考的${unitTxt}任務${opts.length>5?`（共 ${opts.length} 項，列前 5 項）`:''}：<ul class="fb-list">${opts.slice(0,5).map(o=>`<li>${esc(o)}</li>`).join('')}</ul></div>`:'';
@@ -3580,7 +3592,7 @@ function updateCapLive(){
   const el=document.getElementById('capLive');if(!el)return;
   try{
     let tb=[];try{tb=Array.isArray(_tempBricks)?_tempBricks:[];}catch(e){}
-    const a=pwr?calcCapacityAdvice([...getEffectiveTasks().map(t=>t.text),...tb],pwr,document.getElementById('calInput').value.trim(),displayKey.replace('review_',''),capFracForDisplay(_pipes)):null;
+    const a=pwr?calcCapacityAdvice([...getEffectiveTasks().map(t=>t.text),...tb],pwr,document.getElementById('calInput').value.trim(),displayKey.replace('review_',''),capFracForDisplay(_pipes),selFeel):null;
     el.innerHTML=a?`<div style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(176,152,112,.08);"><div style="font-size:10.5px;color:#9a9088;letter-spacing:.02em;">即時預估（隨任務庫開關、今日行程更新）</div>${capacityAdviceHtml(a)}</div>`:'';
   }catch(e){el.innerHTML='';}
 }
